@@ -1,0 +1,125 @@
+name: Git Tag and Release
+description: Validate pull request descriptions and create version tags and changelog entries when PRs are merged.
+
+inputs:
+  changelog-file:
+    description: Path to the changelog file, relative to the repository root.
+    required: false
+    default: CHANGELOG.md
+
+outputs:
+  new-tag:
+    description: The release tag created by this run, if a release was made.
+    value: ${{ steps.release.outputs.new-tag }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check out the PR commit and fetch all tags
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.pull_request.merged && github.base_ref || github.ref }}
+        fetch-depth: 0
+
+    - name: Parse and validate PR body
+      id: pr-validation
+      uses: actions/github-script@v7
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        script: |
+          const parsePR = require(`${process.env.ACTION_PATH}/parse-pr.cjs`);
+          return await parsePR({ context, core });
+
+    - name: Calculate version
+      id: calculate-version
+      if: |
+        success() &&
+        github.event.action == 'closed' &&
+        github.event.pull_request.merged == true &&
+        (github.base_ref == 'main' || github.base_ref == 'master')
+      env:
+        BUMP_AT: ${{ fromJSON(steps.pr-validation.outputs.pr).bumpAt }}
+      shell: bash
+      run: |
+        LATEST_VERSION=$(git tag --sort=-v:refname | grep -m1 -E '^v[0-9]+\.[0-9]+\.[0-9]+$') || true
+        if [ -z "$LATEST_VERSION" ]; then
+          LATEST_VERSION="0.0.0"
+        fi
+        LATEST_VERSION="${LATEST_VERSION#v}"
+        MAJOR=$(echo "$LATEST_VERSION" | cut -d. -f1)
+        MINOR=$(echo "$LATEST_VERSION" | cut -d. -f2)
+        PATCH=$(echo "$LATEST_VERSION" | cut -d. -f3)
+
+        if git diff --quiet "v${LATEST_VERSION}"; then
+          echo "No updates since the latest version: $LATEST_VERSION. Skip tagging."
+          NEW_VERSION="$LATEST_VERSION"
+        else
+          case "$BUMP_AT" in
+            major)
+              MAJOR=$((MAJOR + 1))
+              MINOR=0
+              PATCH=0
+              ;;
+            minor)
+              MINOR=$((MINOR + 1))
+              PATCH=0
+              ;;
+            patch)
+              PATCH=$((PATCH + 1))
+              ;;
+            *)
+              echo "::error::Unsupported version bump: $BUMP_AT"
+              exit 1
+              ;;
+          esac
+          NEW_VERSION="${MAJOR}.${MINOR}.${PATCH}"
+        fi
+
+        echo "Calculated new version: $NEW_VERSION"
+        {
+          echo "latest-version=$LATEST_VERSION"
+          echo "new-version=$NEW_VERSION"
+          echo "major=$MAJOR"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Update changelog and create git tags
+      id: release
+      if: |
+        success() &&
+        steps.calculate-version.outputs.latest-version != steps.calculate-version.outputs.new-version &&
+        github.event.action == 'closed' &&
+        github.event.pull_request.merged == true &&
+        (github.base_ref == 'main' || github.base_ref == 'master')
+      uses: actions/github-script@v7
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        NEW_TAG: v${{ steps.calculate-version.outputs.new-version }}
+        MAJOR: ${{ steps.calculate-version.outputs.major }}
+        PR_DATA: ${{ toJSON(fromJSON(steps.pr-validation.outputs.pr)) }}
+        CHANGELOG_FILE: ${{ inputs.changelog-file }}
+        PR_TITLE: ${{ github.event.pull_request.title }}
+        BASE_REF: ${{ github.base_ref }}
+      with:
+        script: |
+          const { execFileSync } = require('child_process');
+          const updateChangelog = require(`${process.env.ACTION_PATH}/update-changelog.cjs`);
+          const pr = JSON.parse(process.env.PR_DATA);
+          const newTag = process.env.NEW_TAG;
+
+          updateChangelog({
+            tag: newTag,
+            changelogFile: process.env.CHANGELOG_FILE,
+            nonBreaking: pr.nonBreakingChanges,
+            breaking: pr.breakingChanges,
+            upgrading: pr.upgrading,
+          });
+          execFileSync('git', ['config', 'user.name', 'Github Actions']);
+          execFileSync('git', ['config', 'user.email', 'actions@github.com']);
+          execFileSync('git', ['add', process.env.CHANGELOG_FILE]);
+          execFileSync('git', ['commit', '-m', `chore(release): ${newTag} [skip ci]`]);
+          execFileSync('git', ['tag', '-a', newTag, '-m', `Release ${newTag}: ${process.env.PR_TITLE}`]);
+          execFileSync('git', ['tag', '-fa', `v${process.env.MAJOR}`, '-m', process.env.PR_TITLE]);
+          execFileSync('git', ['push', 'origin', `HEAD:${process.env.BASE_REF}`, '--follow-tags']);
+          execFileSync('git', ['push', 'origin', `v${process.env.MAJOR}`, '--force']);
+          core.setOutput('new-tag', newTag);
