@@ -6,7 +6,7 @@ const parsePRBody = (body = '') => {
         .slice(1)   // Ignore the first empty section before the first heading
         .reduce((acc, block) => {
         const [title, ...lines] = block.split(/\r?\n/);  // Split heading from its content and turn the multi-line block into an array of lines
-        const key = title.replace(/:?\s*$/, '').toLowerCase().replace(/\s+/g, '_').replace(/[()]/g, '');  // Normalize heading to key
+        const key = title.trimEnd().replace(/:$/, '').replace(/\s*\(optional\)$/i, '').toLowerCase().replace(/\s+/g, '_').replace(/[()]/g, '');  // Normalize heading to key
         acc[key] = lines.join('\n').trim(); // Join the lines back into a single string and trim whitespace
         return acc;
         }, {});
@@ -30,6 +30,9 @@ const parsePRBody = (body = '') => {
   const bumpMap = parseChecklist(sections.version_bump_at);
   const changesMap = parseChecklist(sections.changes);
   const backgroundMap = parseChecklist(sections.background);
+  const dependantPRs = parseChecklist(
+    (backgroundMap['dependent prs'] || []).map((line) => `- ${line}`).join('\n')
+  );
 
   return {
     bumpAt: Object.keys(bumpMap)[0] || null,
@@ -38,14 +41,27 @@ const parsePRBody = (body = '') => {
     breakingChanges: changesMap['breaking changes'] || [],
     upgrading: changesMap['upgrade'] || changesMap['upgrading'] || [],
     jiraStory: backgroundMap['jira story'] || [],
-    dependantPRs: backgroundMap['dependent prs'] || [],
+    dependantPRs: Object.keys(dependantPRs),
     goals: sections.goals || '',
-    description: sections.description_of_pr || '',
+    description: sections.description || sections.description_of_changes || sections.description_of_pr || '',
     testResults: sections.test_results || '',
   };
 };
 
-module.exports = async ({ context, core }) => {
+async function isMerged(url, github) {
+    const m = url.match(/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
+    if (!m) throw new Error(`Not a PR URL: ${url}`);
+    const [, owner, repo, number] = m;
+
+    const { data: pr } = await github.rest.pulls.get({
+        owner,
+        repo,
+        pull_number: Number(number),
+    });
+    return pr.merged; // true only if merged
+}
+
+module.exports = async ({ context, core, github }) => {
     const title = context.payload.pull_request?.title || '';
     const body = context.payload.pull_request?.body || '';
     const errors = [];
@@ -82,6 +98,12 @@ module.exports = async ({ context, core }) => {
         for (const jira of pr.jiraStory) {
             const jiraMatch = jira.match(/JIRA Story:\s*(https?:\/\/\S+\/EP-\d{5,6})\b/i);
             if (!jiraMatch) errors.push('"JIRA Story" is invalid.');
+        }
+    }
+
+    for (const dependantPR of pr.dependantPRs) {
+        if (!(await isMerged(dependantPR, github))) {
+            errors.push(`Dependant PR ${dependantPR} is not merged yet.`)
         }
     }
 

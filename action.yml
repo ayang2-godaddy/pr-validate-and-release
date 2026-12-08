@@ -27,9 +27,10 @@ runs:
       env:
         ACTION_PATH: ${{ github.action_path }}
       with:
+        github-token: ${{ github.token }}
         script: |
           const parsePR = require(`${process.env.ACTION_PATH}/parse-pr.cjs`);
-          return await parsePR({ context, core });
+          return await parsePR({ context, core, github });
 
     - name: Calculate version
       id: calculate-version
