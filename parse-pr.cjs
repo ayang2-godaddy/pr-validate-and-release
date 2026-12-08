@@ -48,7 +48,20 @@ const parsePRBody = (body = '') => {
   };
 };
 
-module.exports = async ({ context, core }) => {
+async function isMerged(url, github) {
+    const m = url.match(/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
+    if (!m) throw new Error(`Not a PR URL: ${url}`);
+    const [, owner, repo, number] = m;
+
+    const { data: pr } = await github.rest.pulls.get({
+        owner,
+        repo,
+        pull_number: Number(number),
+    });
+    return pr.merged; // true only if merged
+}
+
+module.exports = async ({ context, core, github }) => {
     const title = context.payload.pull_request?.title || '';
     const body = context.payload.pull_request?.body || '';
     const errors = [];
@@ -85,6 +98,12 @@ module.exports = async ({ context, core }) => {
         for (const jira of pr.jiraStory) {
             const jiraMatch = jira.match(/JIRA Story:\s*(https?:\/\/\S+\/EP-\d{5,6})\b/i);
             if (!jiraMatch) errors.push('"JIRA Story" is invalid.');
+        }
+    }
+
+    for (const dependantPR of pr.dependantPRs) {
+        if (!(await isMerged(dependantPR, github))) {
+            errors.push(`Dependant PR ${dependantPR} is not merged yet.`)
         }
     }
 

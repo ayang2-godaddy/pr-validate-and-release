@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
 
 jobs:
   release:
@@ -29,7 +30,7 @@ jobs:
           changelog-file: CHANGELOG.md
 ```
 
-The action checks out the PR commit with full history and tags. `contents: write` is required so it can commit the changelog and push release tags. It validates PR descriptions on the listed events, but only creates a release after a merge into `main` or `master`. The `new-tag` output is empty when no release is created.
+The action checks out the PR commit with full history and tags. `contents: write` is required so it can commit the changelog and push release tags; `pull-requests: read` is required to check whether listed dependent PRs are merged. It validates PR descriptions on the listed events, but only creates a release after a merge into `main` or `master`. The `new-tag` output is empty when no release is created.
 
 ```yaml
 - name: Show created tag
