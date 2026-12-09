@@ -7,25 +7,26 @@ A composite GitHub Action that validates pull request descriptions and, when a v
 Add a workflow to the consuming repository (replace `OWNER/REPOSITORY` with this repository and pin the ref to a release):
 
 ```yaml
-name: Git Tag and Release
+name: pr-workflow
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened, closed]
+    types: [opened, edited, reopened, closed]
     branches:
       - main
-
 permissions:
+  id-token: write
   contents: write
-  pull-requests: read
-
+concurrency:
+  group: pr-workflow-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 jobs:
-  release:
+  pr-workflow:
     runs-on: ubuntu-latest
     steps:
       - name: Validate PR and create release
         id: tag-and-release
-        uses: OWNER/REPOSITORY@v1
+        uses: <OWNER>/pr-validate-and-tag@main  ## Replace OWNER with the exact value
         with:
           changelog-file: CHANGELOG.md
 ```
