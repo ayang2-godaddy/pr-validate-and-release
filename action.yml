@@ -1,5 +1,5 @@
-name: Git Tag and Release
-description: Validate pull request descriptions and create version tags and changelog entries when PRs are merged.
+name: PR Validation and Release
+description: Validate pull request, create version tags and changelog entries when PRs are merged.
 
 inputs:
   changelog-file:

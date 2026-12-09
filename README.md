@@ -18,15 +18,17 @@ permissions:
   id-token: write
   contents: write
 concurrency:
-  group: pr-workflow-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  # PR merge runs share one lock `changelog-update` and are never cancelled.
+  # All other runs cancel the previous run from the same PR (`validate-<PR number>`).
+  group: ${{ (github.event.action == 'closed' && github.event.pull_request.merged == true) && 'changelog-update' || format('validate-{0}', github.event.pull_request.number) }}
+  cancel-in-progress: ${{ github.event.action != 'closed' }}
 jobs:
   pr-workflow:
     runs-on: ubuntu-latest
     steps:
       - name: Validate PR and create release
         id: tag-and-release
-        uses: <OWNER>/pr-validate-and-tag@main  ## Replace OWNER with the exact value
+        uses: <OWNER>/pr-validate-and-release@main  ## Replace OWNER with the exact value
         with:
           changelog-file: CHANGELOG.md
 ```
