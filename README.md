@@ -11,7 +11,7 @@ name: pr-workflow
 
 on:
   pull_request:
-    types: [opened, edited, reopened, closed]
+    types: [opened, edited, reopened, closed, ready_for_review, converted_to_draft]
     branches:
       - main
 permissions:

@@ -74,6 +74,9 @@ module.exports = async ({ context, core, github }) => {
     if (titleWords.length < 4) {
         errors.push(`PR title must contain at least 4 words (found ${titleWords.length}: "${title.trim()}").`);
     }
+    if (context.payload.pull_request?.draft) {
+        errors.push("PR is still a Draft.");
+    }
 
     if (pr.bumpCount !== 1) {
         errors.push(`You can only bump one version at a time. The current PR has ${pr.bumpCount} bump options.`);
