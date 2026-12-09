@@ -80,8 +80,10 @@ module.exports = async ({ context, core, github }) => {
     }
 
     // Cross validation of changes, description and bump type
-    if (pr.bumpAt == 'major' && (!pr.breakingChanges.length || !pr.upgrading.length || !pr.description)) {
-        errors.push('Major version bumps require Breaking changes, Upgrading notes, and a Description of PR.');
+    if (pr.bumpAt == 'major') {
+        if (!pr.breakingChanges.length) {errors.push('Major version bumps require Breaking changes.');}
+        if (!pr.upgrading.length) {errors.push('Major version bumps require Upgrading notes.');}
+        if (!pr.description) {errors.push('Major version bumps require Description of Changes.');}
     }
     if (pr.bumpAt == 'minor' || pr.bumpAt == 'patch') {
         if (pr.breakingChanges.length || pr.upgrading.length) {
