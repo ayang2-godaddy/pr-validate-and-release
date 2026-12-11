@@ -40,7 +40,7 @@ runs:
         github.event.pull_request.merged == true &&
         (github.base_ref == 'main' || github.base_ref == 'master')
       env:
-        BUMP_AT: ${{ fromJSON(steps.pr-validation.outputs.pr).bumpAt }}
+        BUMP_AT: ${{ fromJSON(steps.pr-validation.outputs.pr || '{}').bumpAt }}
       shell: bash
       run: |
         LATEST_VERSION=$(git tag --sort=-v:refname | grep -m1 -E '^v[0-9]+\.[0-9]+\.[0-9]+$') || true
@@ -84,7 +84,7 @@ runs:
           echo "major=$MAJOR"
         } >> "$GITHUB_OUTPUT"
 
-    - name: Update changelog and create git tags
+    - name: Create Tag and Update ChangeLog
       id: release
       if: |
         success() &&
@@ -97,30 +97,58 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
         NEW_TAG: v${{ steps.calculate-version.outputs.new-version }}
         MAJOR: ${{ steps.calculate-version.outputs.major }}
-        PR_DATA: ${{ toJSON(fromJSON(steps.pr-validation.outputs.pr)) }}
+        PR_DATA: ${{ toJSON(fromJSON(steps.pr-validation.outputs.pr || '{}')) }}
         CHANGELOG_FILE: ${{ inputs.changelog-file }}
         PR_TITLE: ${{ github.event.pull_request.title }}
         BASE_REF: ${{ github.base_ref }}
+        MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
       with:
         script: |
+          // Prepare
           const { execFileSync } = require('child_process');
           const updateChangelog = require(`${process.env.ACTION_PATH}/update-changelog.cjs`);
+          const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+          const {
+            ACTION_PATH, NEW_TAG: newTag, MAJOR, PR_TITLE,
+            MERGE_SHA, CHANGELOG_FILE, PR_DATA,
+          } = process.env;
           const pr = JSON.parse(process.env.PR_DATA);
-          const newTag = process.env.NEW_TAG;
+          const majorTag = `v${MAJOR}`;
+          const startSha = git('rev-parse', 'HEAD');
 
-          updateChangelog({
-            tag: newTag,
-            changelogFile: process.env.CHANGELOG_FILE,
-            nonBreaking: pr.nonBreakingChanges,
-            breaking: pr.breakingChanges,
-            upgrading: pr.upgrading,
-          });
-          execFileSync('git', ['config', 'user.name', 'Github Actions']);
-          execFileSync('git', ['config', 'user.email', 'actions@github.com']);
-          execFileSync('git', ['add', process.env.CHANGELOG_FILE]);
-          execFileSync('git', ['commit', '-m', `chore(release): ${newTag} [skip ci]`]);
-          execFileSync('git', ['tag', '-a', newTag, '-m', `Release ${newTag}: ${process.env.PR_TITLE}`]);
-          execFileSync('git', ['tag', '-fa', `v${process.env.MAJOR}`, '-m', process.env.PR_TITLE]);
-          execFileSync('git', ['push', 'origin', `HEAD:${process.env.BASE_REF}`, '--follow-tags']);
-          execFileSync('git', ['push', 'origin', `v${process.env.MAJOR}`, '--force']);
-          core.setOutput('new-tag', newTag);
+          git('config', 'user.name', 'Github Actions');
+          git('config', 'user.email', 'actions@github.com');
+
+          // Tag main/master at the merged commit
+          git('fetch', 'origin', MERGE_SHA);
+          git('tag', '-a', newTag, '-m', `Release ${newTag}: ${PR_TITLE}`, MERGE_SHA);
+          git('tag', '-fa', majorTag, '-m', PR_TITLE, MERGE_SHA);
+          // Push the new version tag. Without '+', Git rejects the push if the tag already exists on the remote.
+          git('push', 'origin', `refs/tags/${newTag}`);
+          // Force-push the major tag (e.g. v1). The '+' lets it move to the new commit.
+          git('push', 'origin', `+refs/tags/${majorTag}`);
+
+          // Update CHANGELOG on the changelog branch
+          try {
+            // Download the remote 'changelog' branch into the local tracking ref. The '+' allows the tracking ref to be overwritten if the remote history was rewritten.
+            git('fetch', 'origin', '+refs/heads/changelog:refs/remotes/origin/changelog');
+            git('checkout', '-B', 'changelog', 'origin/changelog');
+
+            updateChangelog({
+              tag: newTag,
+              changelogFile: process.env.CHANGELOG_FILE,
+              nonBreaking: pr.nonBreakingChanges,
+              breaking: pr.breakingChanges,
+              upgrading: pr.upgrading,
+            });
+
+            git('add', CHANGELOG_FILE);
+            git('commit', '-m', `chore(release): ${newTag} [skip ci]`);
+            git('push', 'origin', 'HEAD:refs/heads/changelog');
+
+            core.setOutput('new-tag', newTag);
+          } finally {
+            // Return the workspace to the commit it started on (the PR merge ref). "--force" discards any leftover changes from a failed commit.
+            // Runs in a 'finally' block, so it also runs if an earlier step failed.
+            git('checkout', '--detach', startSha);
+          }

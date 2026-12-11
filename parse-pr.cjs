@@ -64,11 +64,17 @@ async function isMerged(url, github) {
 module.exports = async ({ context, core, github }) => {
     const title = context.payload.pull_request?.title || '';
     const body = context.payload.pull_request?.body || '';
+    const sourceBranch = context.payload.pull_request?.head.ref || '';
+    const defaultBranch = context.payload.repository.default_branch;
     const errors = [];
     const pr = parsePRBody(body);
     console.log('PR Summary pased result:', pr);
     core.setOutput('pr', JSON.stringify(pr));
 
+    // Block changelog branch to be merged back to main/master
+    if (sourceBranch === 'changelog') {
+        errors.push(`PRs from 'changelog' into '${defaultBranch}' are not allowed.`);
+    }
     // Validate PR title has at least 4 words
     const titleWords = title.trim().split(/\s+/).filter(Boolean);
     if (titleWords.length < 4) {
