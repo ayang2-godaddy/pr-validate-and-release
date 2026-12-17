@@ -10,15 +10,15 @@ inputs:
     required: true
 
 outputs:
-  latestVersion:
+  latest-version:
     description: The latest version tag found in the repository.
     value: ${{ steps.calculate-version.outputs.latest-version }}
-  newVersion:
+  new-version:
     description: The new version calculated based on the PR changes.
     value: ${{ steps.calculate-version.outputs.new-version }}
-  newTag:
+  new-tag:
     description: The release tag created by this run, if a release was made.
-    value: ${{ steps.release.outputs.new-tag }}
+    value: v${{ steps.calculate-version.outputs.new-version }}
 
 runs:
   using: composite
@@ -94,18 +94,15 @@ runs:
         NEW_TAG: v${{ steps.calculate-version.outputs.new-version }}
         MAJOR: ${{ steps.calculate-version.outputs.major }}
         PR_TITLE: ${{ github.event.pull_request.title }}
-        BASE_REF: ${{ github.base_ref }}
         MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
       with:
         script: |
           // Prepare
           const { execFileSync } = require('child_process');
-          const updateChangelog = require(`${process.env.ACTION_PATH}/update-changelog.cjs`);
           const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
           const {
-            ACTION_PATH, NEW_TAG: newTag, MAJOR, PR_TITLE, MERGE_SHA, PR_DATA,
+            ACTION_PATH, NEW_TAG: newTag, MAJOR, PR_TITLE, MERGE_SHA,
           } = process.env;
-          const pr = JSON.parse(process.env.PR_DATA);
           const majorTag = `v${MAJOR}`;
 
           git('config', 'user.name', 'Github Actions');
