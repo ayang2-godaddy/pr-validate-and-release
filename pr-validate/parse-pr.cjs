@@ -69,7 +69,6 @@ module.exports = async ({ context, core, github }) => {
     const errors = [];
     const pr = parsePRBody(body);
     console.log('PR Summary pased result:', pr);
-    core.setOutput('pr', JSON.stringify(pr));
 
     // Block changelog branch to be merged back to main/master
     if (sourceBranch === 'changelog') {
@@ -133,6 +132,10 @@ module.exports = async ({ context, core, github }) => {
         // 3. Fail the step so the PR check turns red
         core.setFailed(`PR validation failed:\n- ${errors.join('\n- ')}`);
     }
+    core.setOutput('bumpAt', pr.bumpAt);
+    core.setOutput('nonBreakingChanges', JSON.stringify(pr.nonBreakingChanges));
+    core.setOutput('breakingChanges', JSON.stringify(pr.breakingChanges));
+    core.setOutput('upgrading', JSON.stringify(pr.upgrading));
     core.setOutput('errors', JSON.stringify(errors));
 };
 

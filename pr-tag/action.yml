@@ -2,13 +2,21 @@ name: PR Validation and Release
 description: Validate pull request, create version tags and changelog entries when PRs are merged.
 
 inputs:
-  changelog-file:
-    description: Path to the changelog file, relative to the repository root.
-    required: false
-    default: CHANGELOG.md
+  ref:
+    description: The git ref to check out for the PR.
+    required: true
+  bump-at:
+    description: The level at which to bump the version (major, minor, patch).
+    required: true
 
 outputs:
-  new-tag:
+  latestVersion:
+    description: The latest version tag found in the repository.
+    value: ${{ steps.calculate-version.outputs.latest-version }}
+  newVersion:
+    description: The new version calculated based on the PR changes.
+    value: ${{ steps.calculate-version.outputs.new-version }}
+  newTag:
     description: The release tag created by this run, if a release was made.
     value: ${{ steps.release.outputs.new-tag }}
 
@@ -16,31 +24,19 @@ runs:
   using: composite
   steps:
     - name: Check out the PR commit and fetch all tags
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
       with:
-        ref: ${{ github.event.pull_request.merged && github.base_ref || github.ref }}
+        ref: ${{ inputs.ref }}
         fetch-depth: 0
-
-    - name: Parse and validate PR body
-      id: pr-validation
-      uses: actions/github-script@v7
-      env:
-        ACTION_PATH: ${{ github.action_path }}
-      with:
-        github-token: ${{ github.token }}
-        script: |
-          const parsePR = require(`${process.env.ACTION_PATH}/parse-pr.cjs`);
-          return await parsePR({ context, core, github });
 
     - name: Calculate version
       id: calculate-version
       if: |
-        success() &&
         github.event.action == 'closed' &&
         github.event.pull_request.merged == true &&
         (github.base_ref == 'main' || github.base_ref == 'master')
       env:
-        BUMP_AT: ${{ fromJSON(steps.pr-validation.outputs.pr || '{}').bumpAt }}
+        BUMP_AT: ${{ inputs.bump-at }}
       shell: bash
       run: |
         LATEST_VERSION=$(git tag --sort=-v:refname | grep -m1 -E '^v[0-9]+\.[0-9]+\.[0-9]+$') || true
@@ -84,7 +80,7 @@ runs:
           echo "major=$MAJOR"
         } >> "$GITHUB_OUTPUT"
 
-    - name: Create Tag and Update ChangeLog
+    - name: Create Release Tags
       id: release
       if: |
         success() &&
@@ -97,8 +93,6 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
         NEW_TAG: v${{ steps.calculate-version.outputs.new-version }}
         MAJOR: ${{ steps.calculate-version.outputs.major }}
-        PR_DATA: ${{ toJSON(fromJSON(steps.pr-validation.outputs.pr || '{}')) }}
-        CHANGELOG_FILE: ${{ inputs.changelog-file }}
         PR_TITLE: ${{ github.event.pull_request.title }}
         BASE_REF: ${{ github.base_ref }}
         MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
@@ -109,12 +103,10 @@ runs:
           const updateChangelog = require(`${process.env.ACTION_PATH}/update-changelog.cjs`);
           const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
           const {
-            ACTION_PATH, NEW_TAG: newTag, MAJOR, PR_TITLE,
-            MERGE_SHA, CHANGELOG_FILE, PR_DATA,
+            ACTION_PATH, NEW_TAG: newTag, MAJOR, PR_TITLE, MERGE_SHA, PR_DATA,
           } = process.env;
           const pr = JSON.parse(process.env.PR_DATA);
           const majorTag = `v${MAJOR}`;
-          const startSha = git('rev-parse', 'HEAD');
 
           git('config', 'user.name', 'Github Actions');
           git('config', 'user.email', 'actions@github.com');
@@ -127,28 +119,3 @@ runs:
           git('push', 'origin', `refs/tags/${newTag}`);
           // Force-push the major tag (e.g. v1). The '+' lets it move to the new commit.
           git('push', 'origin', `+refs/tags/${majorTag}`);
-
-          // Update CHANGELOG on the changelog branch
-          try {
-            // Download the remote 'changelog' branch into the local tracking ref. The '+' allows the tracking ref to be overwritten if the remote history was rewritten.
-            git('fetch', 'origin', '+refs/heads/changelog:refs/remotes/origin/changelog');
-            git('checkout', '-B', 'changelog', 'origin/changelog');
-
-            updateChangelog({
-              tag: newTag,
-              changelogFile: process.env.CHANGELOG_FILE,
-              nonBreaking: pr.nonBreakingChanges,
-              breaking: pr.breakingChanges,
-              upgrading: pr.upgrading,
-            });
-
-            git('add', CHANGELOG_FILE);
-            git('commit', '-m', `chore(release): ${newTag} [skip ci]`);
-            git('push', 'origin', 'HEAD:refs/heads/changelog');
-
-            core.setOutput('new-tag', newTag);
-          } finally {
-            // Return the workspace to the commit it started on (the PR merge ref). "--force" discards any leftover changes from a failed commit.
-            // Runs in a 'finally' block, so it also runs if an earlier step failed.
-            git('checkout', '--detach', startSha);
-          }

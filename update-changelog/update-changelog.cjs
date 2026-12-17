@@ -1,7 +1,7 @@
 const fs = require('fs');
 
-module.exports = ({ tag, changelogFile, nonBreaking, breaking, upgrading }) => {
-  const date = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+module.exports = ({ tag, changelogFile, nonBreaking, breaking, upgrading, core }) => {
+  const date = `${new Date().toISOString().slice(0, 10)}(Z)`; // YYYY-MM-DD(Z)
   const sections = [];
 
   if (nonBreaking?.length) {
@@ -17,8 +17,7 @@ module.exports = ({ tag, changelogFile, nonBreaking, breaking, upgrading }) => {
   const newEntry = `## \`${tag}\` (${date})\n${sections.join('\n\n')}`;
   const header = '# Change Log';
 
-  let existingLogs = fs.existsSync(changelogFile) ? fs.readFileSync(changelogFile, 'utf8') : '';
-
+  let existingLogs = fs.readFileSync(changelogFile, 'utf8');
   // Strip existing "# Change Log" header if present so we can prepend cleanly at the top
   const body = existingLogs.replace(/^#\s*Change Log\s*/i, '').trim();
   // Compose ChangeLogs body with new section plus existing contents

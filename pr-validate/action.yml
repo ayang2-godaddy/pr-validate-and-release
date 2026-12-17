@@ -1,0 +1,16 @@
+name: PR Validation and Release
+description: Validate pull request, create version tags and changelog entries when PRs are merged.
+
+runs:
+  using: composite
+  steps:
+    - name: Parse and validate PR body
+      id: pr-validation
+      uses: actions/github-script@v7
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        github-token: ${{ github.token }}
+        script: |
+          const parsePR = require(`${{ github.action_path }}/parse-pr.cjs`);
+          return await parsePR({ context, core, github });
