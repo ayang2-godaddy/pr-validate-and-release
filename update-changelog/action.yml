@@ -12,9 +12,6 @@ inputs:
   new-tag:
     description: The release tag created by this run, if a release was made.
     required: true
-  pr-title:
-    description: The title of the pull request being merged.
-    required: true
   non-breaking-changes:
     description: A list of non-breaking changes to include in the changelog entry.
     required: false
@@ -79,6 +76,7 @@ runs:
             });
 
             git('add', changelogFile);
+            git('add', `entries/${newTag}.json`);
             git('commit', '-m', `chore(release): ${newTag} [skip ci]`);
             git('push', 'origin', 'HEAD:refs/heads/changelog');
           } catch (err) {
