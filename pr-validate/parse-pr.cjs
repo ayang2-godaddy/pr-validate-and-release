@@ -27,16 +27,30 @@ const parsePRBody = (body = '') => {
         return acc;
         }, {});
 
+    // Pase section bodies as list items.
+    const parseItems = (text = '') =>
+    text
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => /^[-*+]\s+/.test(line))
+        .map((line) => line.replace(/^[-*+]\s+/, '').replace(/^\[[ xX]\]\s*/, '').trim())
+        .filter(Boolean);
+
+    // Parse section bodies, ignoring the Placeholders
+    const isTemplatePlaceholder = (value) => /\bX{3,}\b/i.test(value);
+    const parseReferences = (text = '') =>
+        parseItems(text).filter((item) => !isTemplatePlaceholder(item));
+
   const bumpMap = parseChecklist(sections.version_bump_at);
 
   return {
     bumpAt: Object.keys(bumpMap)[0] || null,
     bumpCount: Object.keys(bumpMap).length,
-    nonBreakingChanges: Object.keys(sections.non_breaking_changes || {}) || [],
-    breakingChanges: Object.keys(sections.breaking_changes || {}) || [],
-    upgrading: Object.keys(sections.upgrading || {}) || [],
-    jira: Object.keys(sections.jira || {}),
-    dependantPRs: Object.keys(sections.dependent_prs || {}),
+    nonBreakingChanges: parseItems(sections.non_breaking_changes) || [],
+    breakingChanges: parseItems(sections.breaking_changes) || [],
+    upgrading: parseItems(sections.upgrading) || [],
+    jira: parseReferences(sections.jira),
+    dependantPRs: parseReferences(sections.dependent_prs),
     goals: Object.entries(sections).find(([key]) => /^goal(?:_|$)/.test(key))?.[1] || '',
     description: Object.entries(sections).find(([key]) => /^description(?:_|$)/.test(key))?.[1] || '',
     testResults: sections.test_results || sections.testing_results || '',
@@ -44,7 +58,7 @@ const parsePRBody = (body = '') => {
 };
 
 async function isMerged(url, github) {
-    const m = url.match(/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
+    const m = url.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)(?:\/|[?#]|$)/);
     if (!m) throw new Error(`Not a PR URL: ${url}`);
     const [, owner, repo, number] = m;
 
@@ -101,14 +115,19 @@ module.exports = async ({ context, core, github }) => {
     if (!pr.testResults) errors.push('"Test Results" cannot be empty.');
     if (pr.jira.length) {
         for (const jira of pr.jira) {
-            const jiraMatch = jira.match(/JIRA Story:\s*(https?:\/\/\S+\/EP-\d{5,6})\b/i);
-            if (!jiraMatch) errors.push('"JIRA Story" is invalid.');
+            const jiraMatch = jira.match(/^https?:\/\/\S+\/EP-\d{5,6}\/?$/i);
+            if (!jiraMatch) errors.push('"JIRA" is invalid.');
         }
     }
 
     for (const dependantPR of pr.dependantPRs) {
-        if (!(await isMerged(dependantPR, github))) {
-            errors.push(`Dependant PR ${dependantPR} is not merged yet.`)
+        try {
+            if (!(await isMerged(dependantPR, github))) {
+                errors.push(`Dependant PR ${dependantPR} is not merged yet.`)
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            errors.push(`Unable to validate dependent PR ${dependantPR}: ${message}`);
         }
     }
 

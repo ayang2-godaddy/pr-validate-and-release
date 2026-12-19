@@ -139,3 +139,12 @@ Use a repository ruleset targeting only `changelog` branch:
 **Notes**
 - The action updates only the changelog branch.
 - The changelog file must be accessible on the changelog branch.
+
+## Permissions
+
+The consuming workflow requires:
+
+```yaml
+permissions:
+  contents: write
+```

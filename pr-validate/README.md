@@ -78,10 +78,10 @@ Please add .github/pull_request_template.md to your repository with the followin
 
 
 ### JIRA
-- https://godaddy-corp.atlassian.net/browse/EP-<XXXXX>
+- https://godaddy-corp.atlassian.net/browse/EP-XXXXX
 
 ### Dependent PRs:
-- [gdcorp-ecomm/pr-test/pull/XXX]
+- https://github.com/owner/repo/pull/XXX
 
 
 ### Goals (Why are you making the changes?)
@@ -119,6 +119,5 @@ Validation of dependent pull requests requires access to pull request metadata:
 
 ```yaml
 permissions:
-  contents: read
   pull-requests: read
 ```
