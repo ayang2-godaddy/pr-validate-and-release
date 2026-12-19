@@ -28,23 +28,18 @@ const parsePRBody = (body = '') => {
         }, {});
 
   const bumpMap = parseChecklist(sections.version_bump_at);
-  const changesMap = parseChecklist(sections.changes);
-  const backgroundMap = parseChecklist(sections.background);
-  const dependantPRs = parseChecklist(
-    (backgroundMap['dependent prs'] || []).map((line) => `- ${line}`).join('\n')
-  );
 
   return {
     bumpAt: Object.keys(bumpMap)[0] || null,
     bumpCount: Object.keys(bumpMap).length,
-    nonBreakingChanges: changesMap['non-breaking changes'] || [],
-    breakingChanges: changesMap['breaking changes'] || [],
-    upgrading: changesMap['upgrade'] || changesMap['upgrading'] || [],
-    jiraStory: backgroundMap['jira story'] || [],
-    dependantPRs: Object.keys(dependantPRs),
-    goals: sections.goals || '',
-    description: sections.description || sections.description_of_changes || sections.description_of_pr || '',
-    testResults: sections.test_results || '',
+    nonBreakingChanges: Object.keys(sections.non_breaking_changes || {}) || [],
+    breakingChanges: Object.keys(sections.breaking_changes || {}) || [],
+    upgrading: Object.keys(sections.upgrading || {}) || [],
+    jira: Object.keys(sections.jira || {}),
+    dependantPRs: Object.keys(sections.dependent_prs || {}),
+    goals: Object.entries(sections).find(([key]) => /^goal(?:_|$)/.test(key))?.[1] || '',
+    description: Object.entries(sections).find(([key]) => /^description(?:_|$)/.test(key))?.[1] || '',
+    testResults: sections.test_results || sections.testing_results || '',
   };
 };
 
@@ -68,7 +63,7 @@ module.exports = async ({ context, core, github }) => {
     const defaultBranch = context.payload.repository.default_branch;
     const errors = [];
     const pr = parsePRBody(body);
-    console.log('PR Summary pased result:', pr);
+    console.log('PR Summary parsed result:', pr);
 
     // Block changelog branch to be merged back to main/master
     if (sourceBranch === 'changelog') {
@@ -91,7 +86,7 @@ module.exports = async ({ context, core, github }) => {
     if (pr.bumpAt == 'major') {
         if (!pr.breakingChanges.length) {errors.push('Major version bumps require Breaking changes.');}
         if (!pr.upgrading.length) {errors.push('Major version bumps require Upgrading notes.');}
-        if (!pr.description) {errors.push('Major version bumps require Description of Changes.');}
+        // if (!pr.description) {errors.push('Major version bumps require Description of Changes.');}
     }
     if (pr.bumpAt == 'minor' || pr.bumpAt == 'patch') {
         if (pr.breakingChanges.length || pr.upgrading.length) {
@@ -104,8 +99,8 @@ module.exports = async ({ context, core, github }) => {
 
     if (!pr.goals) errors.push('"Goals" cannot be empty.');
     if (!pr.testResults) errors.push('"Test Results" cannot be empty.');
-    if (pr.jiraStory.length) {
-        for (const jira of pr.jiraStory) {
+    if (pr.jira.length) {
+        for (const jira of pr.jira) {
             const jiraMatch = jira.match(/JIRA Story:\s*(https?:\/\/\S+\/EP-\d{5,6})\b/i);
             if (!jiraMatch) errors.push('"JIRA Story" is invalid.');
         }

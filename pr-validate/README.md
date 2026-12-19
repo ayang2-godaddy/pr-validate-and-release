@@ -41,7 +41,6 @@ Exactly one version bump must be selected:
 A major bump requires:
 - At least one `Breaking Changes` bullet.
 - At least one `Upgrading` bullet.
-- A non-empty `Description of Changes` section.
 
 A minor or patch bump requires:
 - At least one `Non-Breaking Changes` bullet.
@@ -56,10 +55,12 @@ Optional Sections
 - HTML comments in the pull request description are ignored.
 - Section names are case-insensitive.
 - Headings may use `###` or `####`.
-- If `JIRA Story` is checked, sub-bullet URLs must end in a Jira EP key containing five or six digits, such as `EP-12345`.
+- If `JIRA` is listed, sub-bullet URLs must end in a Jira EP key containing five or six digits, such as `EP-12345`.
 - If `Dependent PRs` are listed, each pull request URL must point to an already merged pull request.
 
 ## Pull Request Template
+
+Please add .github/pull_request_template.md to your repository with the following content:
 
 ```markdown
 ### Version bump at:
@@ -67,25 +68,27 @@ Optional Sections
 - [ ] minor
 - [x] patch
 
-### Changes:
-- [ ] Non-Breaking Changes:
+### ChangeLogs:
 
-- [ ] Breaking Changes:
+#### Non-Breaking Changes:
 
-- [ ] Upgrading:
+#### Breaking Changes:
+
+#### Upgrading:
 
 
-### Background
-- [ ] JIRA Story: https://godaddy-corp.atlassian.net/browse/EP-<XXXXX>
-- [ ] Dependent PRs:
-  - [ ] [gdcorp-ecomm/pr-test/pull/1]
-  - [ ] [gdcorp-ecomm/pr-test/pull/1]
+### JIRA
+- https://godaddy-corp.atlassian.net/browse/EP-<XXXXX>
 
-### Goal(s)
+### Dependent PRs:
+- [gdcorp-ecomm/pr-test/pull/XXX]
+
+
+### Goals (Why are you making the changes?)
 <!-- Describe your motivating factors, and/or things you are trying to accomplish.
 This helps reviewers understand whether the pull request is appropriate and will fix the problem you are seeking to solve. -->
 
-### Description of Changes (optional)
+### Description of Changes (optionally required by reviewers)
 <!-- Describe what groups of files were changed, and summarize what you changed.
 If you have a lot of files, but they have repetitive changes, describe the group of files by type of change to help reviewers quickly get through them.
 Giving path prefixes is very helpful in locating lots of files to review with the same change.

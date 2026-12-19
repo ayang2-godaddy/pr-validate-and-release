@@ -6,7 +6,7 @@ Updates `CHANGELOG.md` on the `changelog` branch for a merged pull request.
 
 | Name | Required | Default | Description |
 | --- | --- | --- | --- |
-| `ref` | Yes | — | Git ref used to check out the repository. |
+| `changelog-branch` | No | `changelog` | The git branch containing the changelog files. |
 | `changelog-file` | No | `CHANGELOG.md` | Changelog path relative to the repository root. |
 | `new-tag` | Yes | — | Release tag to add to the changelog, such as `v1.2.3`. |
 | `non-breaking-changes` | No | — | JSON array of non-breaking changes. |
@@ -62,7 +62,8 @@ Updates `CHANGELOG.md` on the `changelog` branch for a merged pull request.
   id: changelog
   uses: gdcorp-ecomm/epi-cd-github-actions/update-changelog@main
   with:
-    ref: ${{ github.base_ref }}
+    changelog-branch: changelog
+    changelog-file: CHANGELOG.md
     new-tag: ${{ steps.tag.outputs.new-tag }}
     non-breaking-changes: ${{ steps.pr-validate.outputs.non-breaking-changes }}
     breaking-changes: ${{ steps.pr-validate.outputs.breaking-changes }}
@@ -78,11 +79,63 @@ Updates `CHANGELOG.md` on the `changelog` branch for a merged pull request.
 ## Changelog Branch Setup
 
 Before using this action:
-1. Create a branch named exactly changelog.
+1. Create a branch named exactly `changelog`.
 1. Remove CHANGELOG.md from the default branch after the branch is verified.
 1. Protect the changelog branch from force pushes and deletions.
 1. Grant the consuming workflow permission to write repository contents.
 
-*Notes:*
+Here are the detailed steps to set up the changelog branch:
+
+`CHANGELOG.md` is stored on a separate `changelog` branch, not on the default branch. Only the release workflow writes to it, so `main` contains only reviewed, PR-merged changes. This avoids automated commits on `main`, which can cause audit issues.
+
+The branch name must be exactly `changelog`. Complete this setup before you use the action in a repo.
+
+### 1. Create the branch from the file's history
+
+Run these steps in a **fresh clone**. `git filter-repo` rewrites history, so don't run it in an existing working copy.
+
+```shell
+# 0. Install git-filter-repo (macOS shown; see the note below for other systems)
+brew install git-filter-repo
+
+# 1. Clone main into a new directory
+git clone --single-branch --branch main git@github.com:ORG/REPO.git changelog-extract
+cd changelog-extract
+
+# 2. Keep only CHANGELOG.md and its history
+git filter-repo --path CHANGELOG.md
+
+# 3. Check the result
+git log --oneline | wc -l                 # number of commits that touched the file
+ls                                        # should list only CHANGELOG.md
+git log --oneline -- CHANGELOG.md | tail -3   # oldest commits (git log lists newest first)
+
+# 4. Name the branch and re-add the remote (filter-repo removes it)
+git branch -m main changelog
+git remote add origin git@github.com:ORG/REPO.git
+
+# 5. Confirm the branch doesn't exist yet, then push
+git ls-remote --heads origin changelog    # should print nothing
+git push origin changelog
+```
+
+**Notes**
+
+- Install `git-filter-repo` with `pip install git-filter-repo` on Linux or Windows.
+- If `CHANGELOG.md` was ever renamed, add `--path-rename OLD_NAME:CHANGELOG.md` in step 2. Otherwise, the older history is missing.
+- The `changelog` branch has no shared history with `main`. Git treats the two as unrelated, so they can't be merged normally.
+
+### 2. Remove CHANGELOG from the default branch
+
+After you've verified the `changelog` branch, remove `CHANGELOG.md` from the default branch through a normal PR. 
+
+### 3. Add branch protections to the `changelog` branch
+
+Use a repository ruleset targeting only `changelog` branch:
+
+- Go to Settings → Rules → Rulesets → New branch ruleset and set the target branch to `changelog`.
+- In Branch Lifecycle, check "Restirct deletions" and "Block force pushes".
+
+**Notes**
 - The action updates only the changelog branch.
 - The changelog file must be accessible on the changelog branch.

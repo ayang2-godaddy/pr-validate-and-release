@@ -2,9 +2,10 @@ name: PR Validation and Release
 description: Validate pull request, create version tags and changelog entries when PRs are merged.
 
 inputs:
-  ref:
+  changelog-branch:
     description: The git ref to check out for the PR.
-    required: true
+    required: false
+    default: changelog  ## Yes, the branch is named `changelog`. Please see the README for instructions on setting up the changelog branch.
   changelog-file:
     description: Path to the changelog file, relative to the repository root.
     required: false
@@ -28,8 +29,7 @@ runs:
     - name: Check out the PR commit and fetch all tags
       uses: actions/checkout@v7
       with:
-        ref: ${{ inputs.ref }}
-        fetch-depth: 0
+        ref: ${{ inputs.changelog-branch }}
 
     - name: Update ChangeLog
       id: release
@@ -62,10 +62,6 @@ runs:
 
           // Update CHANGELOG on the changelog branch
           try {
-            // Download the remote 'changelog' branch into the local tracking ref. The '+' allows the tracking ref to be overwritten if the remote history was rewritten.
-            git('fetch', 'origin', '+refs/heads/changelog:refs/remotes/origin/changelog');
-            git('checkout', '-B', 'changelog', 'origin/changelog');
-
             updateChangelog({
               tag: newTag,
               changelogFile,
