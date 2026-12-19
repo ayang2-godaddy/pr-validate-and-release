@@ -1,6 +1,6 @@
 const fs = require('fs');
 
-module.exports = ({ tag, changelogFile, nonBreaking, breaking, upgrading, core }) => {
+module.exports = ({ tag, changelogFile, nonBreaking, breaking, upgrading, entryFile }) => {
   const date = `${new Date().toISOString().slice(0, 10)}(Z)`; // YYYY-MM-DD(Z)
   const sections = [];
 
@@ -12,9 +12,9 @@ module.exports = ({ tag, changelogFile, nonBreaking, breaking, upgrading, core }
     breaking,
     upgrading,
   };
-  fs.mkdirSync('entries', { recursive: true });  // Ensure the entries directory exists
-  fs.writeFileSync(`entries/${tag}.json`, JSON.stringify(newEntryObject, null, 2), 'utf8');
 
+  fs.mkdirSync('entries', { recursive: true });  // Ensure the entries directory exists
+  fs.writeFileSync(`entries/${entryFile}`, JSON.stringify(newEntryObject, null, 2), 'utf8');
 
   if (nonBreaking?.length) {
     sections.push(`### Non-Breaking Changes\n${nonBreaking.map((i) => `- ${i}`).join('\n')}`);

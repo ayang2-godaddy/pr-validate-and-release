@@ -52,6 +52,13 @@ runs:
           const breaking = JSON.parse(process.env.BREAKING || '[]');
           const upgrading = JSON.parse(process.env.UPGRADING || '[]');
 
+          const prNumber = context.payload.pull_request?.number;
+          if (!Number.isInteger(prNumber) || prNumber < 1) {
+            core.setFailed('Could not determine a valid PR number for the changelog entry.');
+            return;
+          }
+          const entryFile = `PR-${prNumber}.json`;
+
           const { execFileSync } = require('child_process');
           const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
           const updateChangelog = require(`${{ github.action_path }}/update-changelog.cjs`);
@@ -68,11 +75,11 @@ runs:
               nonBreaking,
               breaking,
               upgrading,
-              core,
+              entryFile,
             });
 
             git('add', changelogFile);
-            git('add', `entries/${newTag}.json`);
+            git('add', `entries/${entryFile}`);
             git('commit', '-m', `chore(release): ${newTag} [skip ci]`);
             git('push', 'origin', 'HEAD:refs/heads/changelog');
           } catch (err) {

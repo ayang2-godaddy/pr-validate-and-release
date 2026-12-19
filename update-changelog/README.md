@@ -24,7 +24,7 @@ Updates `CHANGELOG.md` on the `changelog` branch for a merged pull request.
   - Non-breaking changes.
   - Breaking changes.
   - Upgrading notes.
-- Add the changelog entry to the `entries` folder as a JSON file named after the release tag, e.g. `entries/v1.2.3.json`. The JSON file contains the same information as the changelog entry,
+- Add the changelog entry to the `entries` folder as a JSON file named after the pull request number, e.g. `entries/PR-123.json`. The JSON file contains the same information as the changelog entry,
   structured as follows:
   ```json
   {
@@ -35,7 +35,7 @@ Updates `CHANGELOG.md` on the `changelog` branch for a merged pull request.
     "upgrading": ["Update configuration before deployment"]
   }
   ```
-- Commits the changelog update and pushes it to `changelog`.
+- Commits the changelog update and the new entry file, and pushes it to `changelog` branch.
 - Returns to the original checkout commit after the update.
 
 ## Changelog Format
