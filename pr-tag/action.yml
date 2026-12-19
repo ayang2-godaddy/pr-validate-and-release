@@ -38,6 +38,7 @@ runs:
         ref: ${{ inputs.sha }}
 
     - name: Deepen clone to 3 months
+      shell: bash
       run: |
         sinceDate=$(date -d "3 months ago" +%Y-%m-%d)
         git fetch origin --shallow-since="$sinceDate"
@@ -46,7 +47,7 @@ runs:
       id: calculate-version
       env:
         BUMP_AT: ${{ inputs.bump-at }}
-      uses: actions/github-script@v7
+      uses: actions/github-script@v8
       with:
         script: |
           const { execFileSync } = require('child_process');
@@ -54,7 +55,7 @@ runs:
 
           const latestVersionTag = git('tag', '--sort=-v:refname').split('\n').find(tag => /^v\d+\.\d+\.\d+$/.test(tag));
           if (!latestVersionTag) {
-            setFailed('No version tags found in the repository. Please create an initial version tag (e.g., v1.0.0) before using this action.');
+            core.setFailed('No version tags found in the repository. Please create an initial version tag (e.g., v1.0.0) before using this action.');
           }
 
           const latestVersion = latestVersionTag.slice(1); // Remove the 'v' prefix
@@ -62,7 +63,8 @@ runs:
           console.log(`Latest version: ${latestVersion}`);
 
           // Check if need to bump version, and bump accordingly.
-          if (git('diff', '--quiet', latestVersionTag)) {
+          const changesSinceTag = git('diff', '--stat', latestVersionTag);
+          if (!changesSinceTag) {
             console.log(`No updates since the latest version: ${latestVersion}. Skip tagging.`);
           } else if (!process.env.BUMP_AT) {
             console.log('No bump level specified. Skip tagging.');
@@ -82,14 +84,15 @@ runs:
                 patch += 1;
                 break;
               default:
-                setFailed(`Unsupported version bump: ${process.env.BUMP_AT}`);
+                core.setFailed(`Unsupported version bump: ${process.env.BUMP_AT}`);
                 process.exit(1);
+            }
           }
           const newVersion = `${major}.${minor}.${patch}`;
           console.log(`Calculated new version: ${newVersion}`);
-          setOutput('latest-version', latestVersion);
-          setOutput('new-version', newVersion); 
-          setOutput('major', major);
+          core.setOutput('latest-version', latestVersion);
+          core.setOutput('new-version', newVersion);
+          core.setOutput('major', major);
 
     - name: Create Release Tags
       id: release-tags
@@ -99,7 +102,7 @@ runs:
         steps.calculate-version.outputs.latest-version != steps.calculate-version.outputs.new-version &&
         github.event.pull_request.merged == true &&
         (github.base_ref == 'main' || github.base_ref == 'master')
-      uses: actions/github-script@v7
+      uses: actions/github-script@v8
       env:
         ACTION_PATH: ${{ github.action_path }}
         NEW_TAG: v${{ steps.calculate-version.outputs.new-version }}

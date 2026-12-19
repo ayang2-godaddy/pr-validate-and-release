@@ -119,5 +119,6 @@ Validation of dependent pull requests requires access to pull request metadata:
 
 ```yaml
 permissions:
+  contents: read
   pull-requests: read
 ```

@@ -37,7 +37,7 @@ runs:
         github.event.action == 'closed' &&
         github.event.pull_request.merged == true &&
         (github.base_ref == 'main' || github.base_ref == 'master')
-      uses: actions/github-script@v7
+      uses: actions/github-script@v8
       env:
         NEW_TAG: ${{ inputs.new-tag }}
         CHANGELOG_FILE: ${{ inputs.changelog-file }}

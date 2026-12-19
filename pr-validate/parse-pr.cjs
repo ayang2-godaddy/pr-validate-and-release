@@ -6,35 +6,34 @@ const parsePRBody = (body = '') => {
         .slice(1)   // Ignore the first empty section before the first heading
         .reduce((acc, block) => {
         const [title, ...lines] = block.split(/\r?\n/);  // Split heading from its content and turn the multi-line block into an array of lines
-        const key = title.trimEnd().replace(/:$/, '').replace(/\s*\(optional\)$/i, '').toLowerCase().replace(/\s+/g, '_').replace(/[()]/g, '');  // Normalize heading to key
+        const key = title.trimEnd().replace(/:$/, '').replace(/\s*\(optional\)$/i, '').toLowerCase().replace(/[\s-]+/g, '_').replace(/[()]/g, '');  // Normalize heading to key
         acc[key] = lines.join('\n').trim(); // Join the lines back into a single string and trim whitespace
         return acc;
         }, {});
 
     // Parse checked (- [x] / - [X] / - [ ]) items and their indented sub-bullets
     const parseChecklist = (text = '') =>
-    text
-        .split(/^(?=- \[[xX ]\])/m)
-        .reduce((acc, block) => {
-        const [header, ...subLines] = block.split(/\r?\n/);
-        // Only match checked boxes [x] or [X]
-        const match = header.match(/^- \[([xX])\]\s*(.+?):?\s*$/);
-        if (match) {
-            acc[match[2].trim().toLowerCase()] = subLines
-            .map((l) => l.replace(/^\s*-\s*/, '').trim())
-            .filter(Boolean);
-        }
-        return acc;
-        }, {});
+        text
+            .split(/^(?=- \[[xX ]\])/m)
+            .reduce((acc, block) => {
+            const [header, ...subLines] = block.split(/\r?\n/);
+            // Only match checked boxes [x] or [X]
+            const match = header.match(/^- \[([xX])\]\s*(.+?):?\s*$/);
+            if (match) {
+                acc[match[2].trim().toLowerCase()] = subLines
+                .map((l) => l.replace(/^\s*-\s*/, '').trim())
+                .filter(Boolean);
+            }
+            return acc;
+            }, {});
 
     // Pase section bodies as list items.
     const parseItems = (text = '') =>
-    text
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter((line) => /^[-*+]\s+/.test(line))
-        .map((line) => line.replace(/^[-*+]\s+/, '').replace(/^\[[ xX]\]\s*/, '').trim())
-        .filter(Boolean);
+        text
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .map((line) => line.replace(/^[-*+]\s+/, '').replace(/^\[[ xX]\]\s*/, '').trim())
+            .filter(Boolean);  // `filter(Bolean)` removes blank lines after trimming.
 
     // Parse section bodies, ignoring the Placeholders
     const isTemplatePlaceholder = (value) => /\bX{3,}\b/i.test(value);
@@ -51,7 +50,7 @@ const parsePRBody = (body = '') => {
     upgrading: parseItems(sections.upgrading) || [],
     jira: parseReferences(sections.jira),
     dependantPRs: parseReferences(sections.dependent_prs),
-    goals: Object.entries(sections).find(([key]) => /^goal(?:_|$)/.test(key))?.[1] || '',
+    goals: Object.entries(sections).find(([key]) => /^goals?(?:_|$)/.test(key))?.[1] || '',
     description: Object.entries(sections).find(([key]) => /^description(?:_|$)/.test(key))?.[1] || '',
     testResults: sections.test_results || sections.testing_results || '',
   };
