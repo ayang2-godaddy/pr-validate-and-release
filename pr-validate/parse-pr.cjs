@@ -6,50 +6,58 @@ const parsePRBody = (body = '') => {
         .slice(1)   // Ignore the first empty section before the first heading
         .reduce((acc, block) => {
         const [title, ...lines] = block.split(/\r?\n/);  // Split heading from its content and turn the multi-line block into an array of lines
-        const key = title.trimEnd().replace(/:$/, '').replace(/\s*\(optional\)$/i, '').toLowerCase().replace(/\s+/g, '_').replace(/[()]/g, '');  // Normalize heading to key
+        const key = title.trimEnd().replace(/:$/, '').replace(/\s*\(optional\)$/i, '').toLowerCase().replace(/[\s-]+/g, '_').replace(/[()]/g, '');  // Normalize heading to key
         acc[key] = lines.join('\n').trim(); // Join the lines back into a single string and trim whitespace
         return acc;
         }, {});
 
     // Parse checked (- [x] / - [X] / - [ ]) items and their indented sub-bullets
     const parseChecklist = (text = '') =>
-    text
-        .split(/^(?=- \[[xX ]\])/m)
-        .reduce((acc, block) => {
-        const [header, ...subLines] = block.split(/\r?\n/);
-        // Only match checked boxes [x] or [X]
-        const match = header.match(/^- \[([xX])\]\s*(.+?):?\s*$/);
-        if (match) {
-            acc[match[2].trim().toLowerCase()] = subLines
-            .map((l) => l.replace(/^\s*-\s*/, '').trim())
-            .filter(Boolean);
-        }
-        return acc;
-        }, {});
+        text
+            .split(/^(?=- \[[xX ]\])/m)
+            .reduce((acc, block) => {
+            const [header, ...subLines] = block.split(/\r?\n/);
+            // Only match checked boxes [x] or [X]
+            const match = header.match(/^- \[([xX])\]\s*(.+?):?\s*$/);
+            if (match) {
+                acc[match[2].trim().toLowerCase()] = subLines
+                .map((l) => l.replace(/^\s*-\s*/, '').trim())
+                .filter(Boolean);
+            }
+            return acc;
+            }, {});
+
+    // Pase section bodies as list items.
+    const parseItems = (text = '') =>
+        text
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .map((line) => line.replace(/^[-*+]\s+/, '').replace(/^\[[ xX]\]\s*/, '').trim())
+            .filter(Boolean);  // `filter(Bolean)` removes blank lines after trimming.
+
+    // Parse section bodies, ignoring the Placeholders
+    const isTemplatePlaceholder = (value) => /\bX{3,}\b/i.test(value);
+    const parseReferences = (text = '') =>
+        parseItems(text).filter((item) => !isTemplatePlaceholder(item));
 
   const bumpMap = parseChecklist(sections.version_bump_at);
-  const changesMap = parseChecklist(sections.changes);
-  const backgroundMap = parseChecklist(sections.background);
-  const dependantPRs = parseChecklist(
-    (backgroundMap['dependent prs'] || []).map((line) => `- ${line}`).join('\n')
-  );
 
   return {
     bumpAt: Object.keys(bumpMap)[0] || null,
     bumpCount: Object.keys(bumpMap).length,
-    nonBreakingChanges: changesMap['non-breaking changes'] || [],
-    breakingChanges: changesMap['breaking changes'] || [],
-    upgrading: changesMap['upgrade'] || changesMap['upgrading'] || [],
-    jiraStory: backgroundMap['jira story'] || [],
-    dependantPRs: Object.keys(dependantPRs),
-    goals: sections.goals || '',
-    description: sections.description || sections.description_of_changes || sections.description_of_pr || '',
-    testResults: sections.test_results || '',
+    nonBreakingChanges: parseItems(sections.non_breaking_changes) || [],
+    breakingChanges: parseItems(sections.breaking_changes) || [],
+    upgrading: parseItems(sections.upgrading) || [],
+    jira: parseReferences(sections.jira),
+    dependantPRs: parseReferences(sections.dependent_prs),
+    goals: Object.entries(sections).find(([key]) => /^goals?(?:_|$)/.test(key))?.[1] || '',
+    description: Object.entries(sections).find(([key]) => /^description(?:_|$)/.test(key))?.[1] || '',
+    testResults: sections.test_results || sections.testing_results || '',
   };
 };
 
 async function isMerged(url, github) {
-    const m = url.match(/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
+    const m = url.match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)(?:\/|[?#]|$)/);
     if (!m) throw new Error(`Not a PR URL: ${url}`);
     const [, owner, repo, number] = m;
 
@@ -68,8 +76,7 @@ module.exports = async ({ context, core, github }) => {
     const defaultBranch = context.payload.repository.default_branch;
     const errors = [];
     const pr = parsePRBody(body);
-    console.log('PR Summary pased result:', pr);
-    core.setOutput('pr', JSON.stringify(pr));
+    console.log('PR Summary parsed result:', pr);
 
     // Block changelog branch to be merged back to main/master
     if (sourceBranch === 'changelog') {
@@ -92,7 +99,7 @@ module.exports = async ({ context, core, github }) => {
     if (pr.bumpAt == 'major') {
         if (!pr.breakingChanges.length) {errors.push('Major version bumps require Breaking changes.');}
         if (!pr.upgrading.length) {errors.push('Major version bumps require Upgrading notes.');}
-        if (!pr.description) {errors.push('Major version bumps require Description of Changes.');}
+        // if (!pr.description) {errors.push('Major version bumps require Description of Changes.');}
     }
     if (pr.bumpAt == 'minor' || pr.bumpAt == 'patch') {
         if (pr.breakingChanges.length || pr.upgrading.length) {
@@ -105,16 +112,21 @@ module.exports = async ({ context, core, github }) => {
 
     if (!pr.goals) errors.push('"Goals" cannot be empty.');
     if (!pr.testResults) errors.push('"Test Results" cannot be empty.');
-    if (pr.jiraStory.length) {
-        for (const jira of pr.jiraStory) {
-            const jiraMatch = jira.match(/JIRA Story:\s*(https?:\/\/\S+\/EP-\d{5,6})\b/i);
-            if (!jiraMatch) errors.push('"JIRA Story" is invalid.');
+    if (pr.jira.length) {
+        for (const jira of pr.jira) {
+            const jiraMatch = jira.match(/^https?:\/\/\S+\/EP-\d{5,6}\/?$/i);
+            if (!jiraMatch) errors.push('"JIRA" is invalid.');
         }
     }
 
     for (const dependantPR of pr.dependantPRs) {
-        if (!(await isMerged(dependantPR, github))) {
-            errors.push(`Dependant PR ${dependantPR} is not merged yet.`)
+        try {
+            if (!(await isMerged(dependantPR, github))) {
+                errors.push(`Dependant PR ${dependantPR} is not merged yet.`)
+            }
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            errors.push(`Unable to validate dependent PR ${dependantPR}: ${message}`);
         }
     }
 
@@ -133,6 +145,10 @@ module.exports = async ({ context, core, github }) => {
         // 3. Fail the step so the PR check turns red
         core.setFailed(`PR validation failed:\n- ${errors.join('\n- ')}`);
     }
+    core.setOutput('bumpAt', pr.bumpAt);
+    core.setOutput('nonBreakingChanges', JSON.stringify(pr.nonBreakingChanges));
+    core.setOutput('breakingChanges', JSON.stringify(pr.breakingChanges));
+    core.setOutput('upgrading', JSON.stringify(pr.upgrading));
     core.setOutput('errors', JSON.stringify(errors));
 };
 

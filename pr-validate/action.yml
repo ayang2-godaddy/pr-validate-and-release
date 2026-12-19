@@ -1,0 +1,33 @@
+name: PR Validation and Release
+description: Validate pull request, create version tags and changelog entries when PRs are merged.
+
+outputs:
+  bump-at:
+    description: The level at which to bump the version (major, minor, patch).
+    value: ${{ steps.pr-validation.outputs.bumpAt }}
+  non-breaking-changes:
+    description: Whether the PR contains breaking changes.
+    value: ${{ steps.pr-validation.outputs.nonBreakingChanges }}
+  breaking-changes:
+    description: Whether the PR contains breaking changes.
+    value: ${{ steps.pr-validation.outputs.breakingChanges }}
+  upgrading:
+    description: Whether the PR contains upgrading changes.
+    value: ${{ steps.pr-validation.outputs.upgrading }}
+  errors:
+    description: Any errors found during PR validation.
+    value: ${{ steps.pr-validation.outputs.errors }}
+
+runs:
+  using: composite
+  steps:
+    - name: Parse and validate PR body
+      id: pr-validation
+      uses: actions/github-script@v8
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      with:
+        github-token: ${{ github.token }}
+        script: |
+          const parsePR = require(`${{ github.action_path }}/parse-pr.cjs`);
+          return await parsePR({ context, core, github });

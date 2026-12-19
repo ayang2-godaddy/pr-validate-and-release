@@ -1,0 +1,91 @@
+name: PR Validation and Release
+description: Validate pull request, create version tags and changelog entries when PRs are merged.
+
+inputs:
+  changelog-branch:
+    description: The git ref to check out for the PR.
+    required: false
+    default: changelog  ## Yes, the branch is named `changelog`. Please see the README for instructions on setting up the changelog branch.
+  changelog-file:
+    description: Path to the changelog file, relative to the repository root.
+    required: false
+    default: CHANGELOG.md
+  new-tag:
+    description: The release tag created by this run, if a release was made.
+    required: true
+  non-breaking-changes:
+    description: A list of non-breaking changes to include in the changelog entry.
+    required: false
+  breaking-changes:
+    description: A list of breaking changes to include in the changelog entry.
+    required: false
+  upgrading:
+    description: A list of upgrading notes to include in the changelog entry.
+    required: false
+
+runs:
+  using: composite
+  steps:
+    - name: Check out the PR commit and fetch all tags
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.changelog-branch }}
+
+    - name: Update ChangeLog
+      id: release
+      if: |
+        github.event.action == 'closed' &&
+        github.event.pull_request.merged == true &&
+        (github.base_ref == 'main' || github.base_ref == 'master')
+      uses: actions/github-script@v8
+      env:
+        NEW_TAG: ${{ inputs.new-tag }}
+        CHANGELOG_FILE: ${{ inputs.changelog-file }}
+        NON_BREAKING: ${{ inputs.non-breaking-changes }}
+        BREAKING: ${{ inputs.breaking-changes }}
+        UPGRADING: ${{ inputs.upgrading }}
+      with:
+        script: |
+          const newTag = process.env.NEW_TAG;
+          const changelogFile = process.env.CHANGELOG_FILE;
+          const nonBreaking = JSON.parse(process.env.NON_BREAKING || '[]');
+          const breaking = JSON.parse(process.env.BREAKING || '[]');
+          const upgrading = JSON.parse(process.env.UPGRADING || '[]');
+
+          const prNumber = context.payload.pull_request?.number;
+          if (!Number.isInteger(prNumber) || prNumber < 1) {
+            core.setFailed('Could not determine a valid PR number for the changelog entry.');
+            return;
+          }
+          const entryFile = `PR-${prNumber}.json`;
+
+          const { execFileSync } = require('child_process');
+          const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+          const updateChangelog = require(`${{ github.action_path }}/update-changelog.cjs`);
+          const startSha = git('rev-parse', 'HEAD');
+
+          git('config', 'user.name', 'Github Actions');
+          git('config', 'user.email', 'actions@github.com');
+
+          // Update CHANGELOG on the changelog branch
+          try {
+            updateChangelog({
+              tag: newTag,
+              changelogFile,
+              nonBreaking,
+              breaking,
+              upgrading,
+              entryFile,
+            });
+
+            git('add', changelogFile);
+            git('add', `entries/${entryFile}`);
+            git('commit', '-m', `chore(release): ${newTag} [skip ci]`);
+            git('push', 'origin', 'HEAD:refs/heads/changelog');
+          } catch (err) {
+            core.setFailed(`Failed to update changelog file: ${err.message}`);
+          } finally {
+            // Return the workspace to the commit it started on (the PR merge ref). "--force" discards any leftover changes from a failed commit.
+            // Runs in a 'finally' block, so it also runs if an earlier step failed.
+            git('checkout', '--detach', startSha);
+          }

@@ -1,0 +1,132 @@
+name: PR Validation and Release
+description: Validate pull request, create version tags and changelog entries when PRs are merged.
+
+inputs:
+  sha:
+    description: The git commit SHA to check out for the PR.
+    required: true
+  bump-at:
+    description: The level at which to bump the version (major, minor, patch).
+    required: false
+  apply-tags:
+    description: |
+      If true, create release tags. Default is true.
+      If false, only calculate the new version without creating release tags.
+    required: false
+    default: true
+
+outputs:
+  latest-version:
+    description: The latest version tag found in the repository.
+    value: ${{ steps.calculate-version.outputs.latest-version }}
+  new-version:
+    description: The new version calculated based on the PR changes.
+    value: ${{ steps.calculate-version.outputs.new-version }}
+  new-tag:
+    description: The release tag created by this run, if a release was made.
+    value: v${{ steps.calculate-version.outputs.new-version }}
+  major:
+    description: The major verion of the release tag.
+    value: ${{ steps.calculate-version.outputs.major }}
+
+runs:
+  using: composite
+  steps:
+    - name: Shallow checkout
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.sha }}
+
+    - name: Deepen clone to 3 months
+      shell: bash
+      run: |
+        sinceDate=$(date -d "3 months ago" +%Y-%m-%d)
+        git fetch origin --shallow-since="$sinceDate"
+
+    - name: Calculate version
+      id: calculate-version
+      env:
+        BUMP_AT: ${{ inputs.bump-at }}
+      uses: actions/github-script@v8
+      with:
+        script: |
+          const { execFileSync } = require('child_process');
+          const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+
+          const latestVersionTag = git('tag', '--sort=-v:refname').split('\n').find(tag => /^v\d+\.\d+\.\d+$/.test(tag));
+          if (!latestVersionTag) {
+            core.setFailed('No version tags found in the repository. Please create an initial version tag (e.g., v1.0.0) before using this action.');
+          }
+
+          const latestVersion = latestVersionTag.slice(1); // Remove the 'v' prefix
+          let [major, minor, patch] = latestVersion.split('.').map(Number);
+          console.log(`Latest version: ${latestVersion}`);
+
+          // Check if need to bump version, and bump accordingly.
+          const changesSinceTag = git('diff', '--stat', latestVersionTag);
+          if (!changesSinceTag) {
+            console.log(`No updates since the latest version: ${latestVersion}. Skip tagging.`);
+          } else if (!process.env.BUMP_AT) {
+            console.log('No bump level specified. Skip tagging.');
+          } else {
+            console.log(`Bumping version at: ${process.env.BUMP_AT}`);
+            switch (process.env.BUMP_AT) {
+              case 'major':
+                major += 1;
+                minor = 0;
+                patch = 0;
+                break;
+              case 'minor':
+                minor += 1;
+                patch = 0;
+                break;
+              case 'patch':
+                patch += 1;
+                break;
+              default:
+                core.setFailed(`Unsupported version bump: ${process.env.BUMP_AT}`);
+                process.exit(1);
+            }
+          }
+          const newVersion = `${major}.${minor}.${patch}`;
+          console.log(`Calculated new version: ${newVersion}`);
+          core.setOutput('latest-version', latestVersion);
+          core.setOutput('new-version', newVersion);
+          core.setOutput('major', major);
+
+    - name: Create Release Tags
+      id: release-tags
+      if: |
+        inputs.apply-tags == 'true' &&
+        inputs.bump-at != '' &&
+        steps.calculate-version.outputs.latest-version != steps.calculate-version.outputs.new-version &&
+        github.event.pull_request.merged == true &&
+        (github.base_ref == 'main' || github.base_ref == 'master')
+      uses: actions/github-script@v8
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        NEW_TAG: v${{ steps.calculate-version.outputs.new-version }}
+        MAJOR: ${{ steps.calculate-version.outputs.major }}
+        PR_TITLE: ${{ github.event.pull_request.title }}
+        MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+      with:
+        script: |
+          // Prepare
+          const { execFileSync } = require('child_process');
+          const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+          const {
+            ACTION_PATH, NEW_TAG: newTag, MAJOR, PR_TITLE, MERGE_SHA,
+          } = process.env;
+          const majorTag = `v${MAJOR}`;
+
+          git('config', 'user.name', 'Github Actions');
+          git('config', 'user.email', 'actions@github.com');
+
+          // Tag main/master at the merged commit
+          git('fetch', 'origin', MERGE_SHA);
+          git('tag', '-a', newTag, '-m', `Release ${newTag}: ${PR_TITLE}`, MERGE_SHA);
+          git('tag', '-fa', majorTag, '-m', PR_TITLE, MERGE_SHA);
+          // Push the new version tag. Without '+', Git rejects the push if the tag already exists on the remote.
+          git('push', 'origin', `refs/tags/${newTag}`);
+          // Force-push the major tag (e.g. v1). The '+' lets it move to the new commit.
+          git('push', 'origin', `+refs/tags/${majorTag}`);

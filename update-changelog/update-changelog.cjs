@@ -1,8 +1,20 @@
 const fs = require('fs');
 
-module.exports = ({ tag, changelogFile, nonBreaking, breaking, upgrading }) => {
-  const date = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+module.exports = ({ tag, changelogFile, nonBreaking, breaking, upgrading, entryFile }) => {
+  const date = `${new Date().toISOString().slice(0, 10)}(Z)`; // YYYY-MM-DD(Z)
   const sections = [];
+
+  // Save every new entry to a JSON file for future reference (e.g., for generating release notes)
+  const newEntryObject = {
+    tag,
+    date,
+    nonBreaking,
+    breaking,
+    upgrading,
+  };
+
+  fs.mkdirSync('entries', { recursive: true });  // Ensure the entries directory exists
+  fs.writeFileSync(`entries/${entryFile}`, JSON.stringify(newEntryObject, null, 2), 'utf8');
 
   if (nonBreaking?.length) {
     sections.push(`### Non-Breaking Changes\n${nonBreaking.map((i) => `- ${i}`).join('\n')}`);
@@ -17,8 +29,7 @@ module.exports = ({ tag, changelogFile, nonBreaking, breaking, upgrading }) => {
   const newEntry = `## \`${tag}\` (${date})\n${sections.join('\n\n')}`;
   const header = '# Change Log';
 
-  let existingLogs = fs.existsSync(changelogFile) ? fs.readFileSync(changelogFile, 'utf8') : '';
-
+  let existingLogs = fs.readFileSync(changelogFile, 'utf8');
   // Strip existing "# Change Log" header if present so we can prepend cleanly at the top
   const body = existingLogs.replace(/^#\s*Change Log\s*/i, '').trim();
   // Compose ChangeLogs body with new section plus existing contents
