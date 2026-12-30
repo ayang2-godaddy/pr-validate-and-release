@@ -1,0 +1,102 @@
+name: Tag Calculation
+description: Fetch latest semantic-version tag, bump version and compose the new semantic-version tag.
+
+inputs:
+  sha:
+    description: The git commit SHA to check out for the PR.
+    required: true
+  bump-at:
+    description: The level at which to bump the version (major, minor, patch or none).
+    required: true
+  months-ago:
+    description: The number of months that the deepen git-fetch goes back to.
+    required: false
+    default: 3
+
+outputs:
+  latest-tag:
+    description: The latest version tag found in the repository.
+    value: v${{ steps.calculate-version.outputs.latest-version }}
+  new-tag:
+    description: The calculated release tag
+    value: v${{ steps.calculate-version.outputs.new-version }}
+  major-tag:
+    description: The major versioned tag
+    value: v${{ steps.calculate-version.outputs.major }}
+
+runs:
+  using: composite
+  steps:
+    - name: Shallow checkout
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.sha }}
+
+    - name: Deepen clone to 3 months
+      shell: bash
+      run: |
+        sinceDate=$(date -d "${{ inputs.months-ago }} months ago" +%Y-%m-%d)
+        git fetch origin --shallow-since="$sinceDate"
+
+    - name: Calculate version
+      id: calculate-version
+      env:
+        BUMP_AT: ${{ inputs.bump-at }}
+        SHA: ${{ inputs.sha }}
+      uses: actions/github-script@v8
+      with:
+        script: |
+          const { execFileSync } = require('child_process');
+          const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+          const {
+            BUMP_AT: bumpAt, SHA: sha,
+          } = process.env;
+
+          const latestVersionTag = git('tag', '--sort=-v:refname').split('\n').find(tag => /^v\d+\.\d+\.\d+$/.test(tag));
+          if (!latestVersionTag) {
+            core.setFailed('No version tags found in the repository. Please create an initial version tag (e.g., v1.0.0) before using this action.');
+            return;
+          }
+
+          const latestVersion = latestVersionTag.slice(1); // Remove the 'v' prefix
+          let [major, minor, patch] = latestVersion.split('.').map(Number);
+          console.log(`Latest version: ${latestVersion}`);
+
+          // Is the latest tag already on the input SHA?
+          const tagCommit = git('rev-parse', `${latestVersionTag}^{commit}`);
+          const shaCommit = git('rev-parse', `${sha}^{commit}`);
+          const tagOnSha = tagCommit === shaCommit;
+
+          if (tagOnSha) {
+            console.log(`No updates since the latest version: ${latestVersion}. Skip tagging.`);
+          } else if (!bumpAt) {
+            console.log('No bump level specified. Skip tagging.');
+          } else {
+            console.log(`Bumping version at: ${bumpAt}`);
+            switch (bumpAt) {
+              case 'major':
+                major += 1;
+                minor = 0;
+                patch = 0;
+                break;
+              case 'minor':
+                minor += 1;
+                patch = 0;
+                break;
+              case 'patch':
+                patch += 1;
+                break;
+              case 'none':
+                // This can only be a none-PR build, since PR validation won't allow `none` bumpAt.
+                console.log(`None bumping for none-PR build.`);
+                break;
+              default:
+                core.setFailed(`Unsupported version bump: ${bumpAt}`);
+                return;
+            }
+          }
+          const newVersion = `${major}.${minor}.${patch}`;
+          console.log(`Calculated new version: ${newVersion}`);
+          core.setOutput('latest-version', latestVersion);
+          core.setOutput('new-version', newVersion);
+          core.setOutput('major', major);

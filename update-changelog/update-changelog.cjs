@@ -1,7 +1,7 @@
 const fs = require('fs');
 
 module.exports = ({ tag, changelogFile, nonBreaking, breaking, upgrading, entryFile }) => {
-  const date = `${new Date().toISOString().slice(0, 10)}(Z)`; // YYYY-MM-DD(Z)
+  const date = `${new Date().toISOString().slice(0, 16).replace("T", " ")}(Z)`; // YYYY-MM-DD HH:mm(Z)
   const sections = [];
 
   // Save every new entry to a JSON file for future reference (e.g., for generating release notes)

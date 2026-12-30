@@ -90,24 +90,23 @@ module.exports = async ({ context, core, github }) => {
     if (context.payload.pull_request?.draft) {
         errors.push("PR is still a Draft.");
     }
-
+ 
+    // Cross validation of changes, description and bump type
     if (pr.bumpCount !== 1) {
         errors.push(`You can only bump one version at a time. The current PR has ${pr.bumpCount} bump options.`);
-    }
-
-    // Cross validation of changes, description and bump type
-    if (pr.bumpAt == 'major') {
+    } else if (pr.bumpAt === 'major') {
         if (!pr.breakingChanges.length) {errors.push('Major version bumps require Breaking changes.');}
-        if (!pr.upgrading.length) {errors.push('Major version bumps require Upgrading notes.');}
+        if (!pr.upgrading.length) {errors.push('Major version bump requires Upgrading notes.');}
         // if (!pr.description) {errors.push('Major version bumps require Description of Changes.');}
-    }
-    if (pr.bumpAt == 'minor' || pr.bumpAt == 'patch') {
+    } else if (pr.bumpAt === 'minor' || pr.bumpAt === 'patch') {
         if (pr.breakingChanges.length || pr.upgrading.length) {
-            errors.push(`${pr.bumpAt} version bumps cannot have Breaking changes or Upgrading notes.`);
+            errors.push(`${pr.bumpAt} version bump cannot have Breaking changes or Upgrading notes.`);
         }
         if (!pr.nonBreakingChanges.length) {
-            errors.push(`${pr.bumpAt} version bumps shall have Non-breaking changes.`);
+            errors.push(`${pr.bumpAt} version bump shall have Non-breaking changes.`);
         }
+    } else {
+        errors.push(`${pr.bumpAt} version bump is not allowed for a pull request.`);
     }
 
     if (!pr.goals) errors.push('"Goals" cannot be empty.');

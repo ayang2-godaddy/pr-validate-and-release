@@ -16,7 +16,7 @@ Updates `CHANGELOG.md` on the `changelog` branch for a merged pull request.
 ## Behavior
 
 - Runs only when the pull request is merged into `main` or `master`.
-- Checks out the repository ref and fetches the `changelog` branch.
+- Checks out the `changelog` branch.
 - Reads or creates the configured changelog file.
 - Prepends a release entry containing:
   - The new release tag.
@@ -36,7 +36,10 @@ Updates `CHANGELOG.md` on the `changelog` branch for a merged pull request.
   }
   ```
 - Commits the changelog update and the new entry file, and pushes it to `changelog` branch.
-- Returns to the original checkout commit after the update.
+- To ensure the CHANGELOG.md generation is idempotent and doesn't result in duplicates, the action:
+  - Collects all the files `PR-*.json` into an array of JSON objects.
+ - Sort the objects by semver (`.tag`), and emits a markdown entry for each object.
+ - Writes the new markdown entries to `./CHANGELOG.md`, and appends `./entries/changelog.md` if it exists. 
 
 ## Changelog Format
 
