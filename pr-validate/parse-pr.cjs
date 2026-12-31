@@ -118,16 +118,17 @@ module.exports = async ({ context, core, github }) => {
         }
     }
 
-    for (const dependantPR of pr.dependantPRs) {
-        try {
-            if (!(await isMerged(dependantPR, github))) {
-                errors.push(`Dependant PR ${dependantPR} is not merged yet.`)
-            }
-        } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            errors.push(`Unable to validate dependent PR ${dependantPR}: ${message}`);
-        }
-    }
+    //// Note: We temporarily comment out this, before we have a valid token to read pull request status across repos and orgs in github.
+    // for (const dependantPR of pr.dependantPRs) {
+    //     try {
+    //         if (!(await isMerged(dependantPR, github))) {
+    //             errors.push(`Dependant PR ${dependantPR} is not merged yet.`)
+    //         }
+    //     } catch (error) {
+    //         const message = error instanceof Error ? error.message : String(error);
+    //         errors.push(`Unable to validate dependent PR ${dependantPR}: ${message}`);
+    //     }
+    // }
 
     if (errors.length > 0) {
         // 1. Emit each error as a PR Check Annotation (shows directly on the PR Checks tab)

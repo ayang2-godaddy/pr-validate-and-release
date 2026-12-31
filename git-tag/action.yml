@@ -3,7 +3,7 @@ description: Check and apply tags.
 
 inputs:
   sha:
-    description: Git commit SHA to check out. Used as the tag target unless this is a merged pull request, in which case the merge commit is tagged.
+    description: The full commit SHA to check out and tag. For a merged pull request, use the merged commit SHA.
     required: true
   new-tag:
     description: The tag to be applied.
@@ -37,24 +37,18 @@ runs:
             NEW_TAG, MAJOR_TAG, TITLE, SHA,
           } = process.env;
 
-          // For PR merge event, the tag is put on the merged commit SHA rather than the input SHA
-          const pr = context.payload.pull_request;
-          const sha = pr?.merged === true && pr.merge_commit_sha
-            ? pr.merge_commit_sha
-            : SHA;
-
           git('config', 'user.name', 'Github Actions');
           git('config', 'user.email', 'actions@github.com');
 
-          git('fetch', 'origin', sha);
-          git('tag', '-a', NEW_TAG, '-m', TITLE, sha);
+          git('fetch', 'origin', SHA);
+          git('tag', '-a', NEW_TAG, '-m', TITLE, SHA);
 
           // Push the new version tag. Without '+', Git rejects the push if the tag already exists on the remote.
           git('push', 'origin', `refs/tags/${NEW_TAG}`);
 
           // Only create/move Major tag when it is provided.
           if (MAJOR_TAG) {
-            git('tag', '-fa', MAJOR_TAG, '-m', TITLE, sha);
+            git('tag', '-fa', MAJOR_TAG, '-m', TITLE, SHA);
             // Force-push the major tag. The '+' lets it move to the new commit.
             git('push', 'origin', `+refs/tags/${MAJOR_TAG}`);
           }

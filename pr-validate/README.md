@@ -56,7 +56,7 @@ Optional Sections
 - Section names are case-insensitive.
 - Headings may use `###` or `####`.
 - If `JIRA` is listed, sub-bullet URLs must end in a Jira EP key containing five or six digits, such as `EP-12345`.
-- If `Dependent PRs` are listed, each pull request URL must point to an already merged pull request.
+<!-- - If `Dependent PRs` are listed, each pull request URL must point to an already merged pull request. -->
 
 ## Pull Request Template
 
@@ -115,7 +115,7 @@ This action can be used with pull request events such as:
 
 ## Permissions
 
-Validation of dependent pull requests requires access to pull request metadata:
+<!-- Validation of dependent pull requests requires access to pull request metadata: -->
 
 ```yaml
 permissions:

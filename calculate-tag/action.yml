@@ -17,6 +17,9 @@ outputs:
   latest-tag:
     description: The latest version tag found in the repository.
     value: v${{ steps.calculate-version.outputs.latest-version }}
+  new-version:
+    description: The calculated new version
+    value: ${{ steps.calculate-version.outputs.new-version }}
   new-tag:
     description: The calculated release tag
     value: v${{ steps.calculate-version.outputs.new-version }}

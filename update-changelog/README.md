@@ -115,7 +115,12 @@ git log --oneline -- CHANGELOG.md | tail -3   # oldest commits (git log lists ne
 git branch -m main changelog
 git remote add origin git@github.com:ORG/REPO.git
 
-# 5. Confirm the branch doesn't exist yet, then push
+# 5. Move CHANGELOG.md into the entries directory
+mkdir -p entries
+git mv CHANGELOG.md entries/changelog.md
+git commit -m "Move CHANGELOG.md to entries/changelog.md"
+
+# 6. Confirm the branch doesn't exist yet, then push
 git ls-remote --heads origin changelog    # should print nothing
 git push origin changelog
 ```
