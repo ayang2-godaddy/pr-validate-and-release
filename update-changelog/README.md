@@ -8,48 +8,46 @@ Updates `CHANGELOG.md` on the `changelog` branch for a merged pull request.
 | --- | --- | --- | --- |
 | `changelog-branch` | No | `changelog` | The git branch containing the changelog files. |
 | `changelog-file` | No | `CHANGELOG.md` | Changelog path relative to the repository root. |
-| `new-tag` | Yes | — | Release tag to add to the changelog, such as `v1.2.3`. |
+| `new-tag` | Yes | — | Release tag to add to the changelog, with supported format: `vMAJOR.MINOR.PATCH`, such as `v1.2.3`. |
 | `non-breaking-changes` | No | — | JSON array of non-breaking changes. |
 | `breaking-changes` | No | — | JSON array of breaking changes. |
 | `upgrading` | No | — | JSON array of upgrading notes. |
 
 ## Behavior
 
-- Runs only when the pull request is merged into `main` or `master`.
-- Checks out the `changelog` branch.
-- Reads or creates the configured changelog file.
-- Prepends a release entry containing:
-  - The new release tag.
-  - Release date.
-  - Non-breaking changes.
-  - Breaking changes.
-  - Upgrading notes.
-- Add the changelog entry to the `entries` folder as a JSON file named after the pull request number, e.g. `entries/PR-123.json`. The JSON file contains the same information as the changelog entry,
-  structured as follows:
+- Runs when a pull request is merged into `main` or `master`.
+- Checks out the branch configured by `changelog-branch` (default: `changelog`).
+- Writes one JSON entry per pull request to `entries/PR-<number>.json`. If that file already exists, the action fails rather than overwriting it. The JSON file contains the same information as the changelog entry, structured as follows:
   ```json
   {
-    "tag": "v1.2.3",
-    "date": "2026-12-17(Z)",
-    "nonBreakingChanges": ["Added a new feature"],
-    "breakingChanges": ["Changed an existing API"],
-    "upgrading": ["Update configuration before deployment"]
+    "tag": "v2.0.0",
+    "date": "2026-12-30 20:43(Z)",
+    "nonBreaking": [
+      "Added a new feature",
+      "Fix README setup steps"
+      ],
+    "breaking": [
+      "Changed an existing API"
+      ],
+    "upgrading": [
+      "Update configuration before deployment"
+      ]
   }
   ```
-- Commits the changelog update and the new entry file, and pushes it to `changelog` branch.
-- To ensure the CHANGELOG.md generation is idempotent and doesn't result in duplicates, the action:
-  - Collects all the files `PR-*.json` into an array of JSON objects.
- - Sort the objects by semver (`.tag`), and emits a markdown entry for each object.
- - Writes the new markdown entries to `./CHANGELOG.md`, and appends `./entries/changelog.md` if it exists. 
+- Regenerates the configured changelog file from all `entries/PR-*.json` files, sorted newest-first by semantic version. The generated output replaces the changelog file’s current contents.
+- Appends `entries/changelog.md` to the generated changelog if that file exists.
+- Commits the generated changelog and new PR entry, then pushes them to the configured `changelog-branch`.
 
 ## Changelog Format
 
 ```markdown
 # Change Log
 
-## `v1.2.3` (2026-12-17(Z))
+## `v2.0.0` (2026-12-30 20:43(Z))
 
 ### Non-Breaking Changes
 - Added a new feature
+- Fix README setup steps
 
 ### Breaking Changes
 - Changed an existing API
@@ -82,16 +80,16 @@ Updates `CHANGELOG.md` on the `changelog` branch for a merged pull request.
 ## Changelog Branch Setup
 
 Before using this action:
-1. Create a branch named exactly `changelog`.
+1. Create a branch for changelog maintenance, e.g. `changelog`.
 1. Remove CHANGELOG.md from the default branch after the branch is verified.
 1. Protect the changelog branch from force pushes and deletions.
 1. Grant the consuming workflow permission to write repository contents.
 
 Here are the detailed steps to set up the changelog branch:
 
-`CHANGELOG.md` is stored on a separate `changelog` branch, not on the default branch. Only the release workflow writes to it, so `main` contains only reviewed, PR-merged changes. This avoids automated commits on `main`, which can cause audit issues.
+`CHANGELOG.md` is stored on a separate changelog branch, not on the default branch. Only the release workflow writes to it, so the default branch contains only reviewed, PR-merged changes. This avoids automated commits on the default branch, which can cause audit issues.
 
-The branch name must be exactly `changelog`. Complete this setup before you use the action in a repo.
+Please complete this setup before you use the action in a repo.
 
 ### 1. Create the branch from the file's history
 
@@ -126,17 +124,17 @@ git push origin changelog
 
 - Install `git-filter-repo` with `pip install git-filter-repo` on Linux or Windows.
 - If `CHANGELOG.md` was ever renamed, add `--path-rename OLD_NAME:CHANGELOG.md` in step 2. Otherwise, the older history is missing.
-- The `changelog` branch has no shared history with `main`. Git treats the two as unrelated, so they can't be merged normally.
+- The changelog branch has no shared history with the default branch. Git treats the two as unrelated, so they can't be merged normally.
 
 ### 2. Remove CHANGELOG from the default branch
 
-After you've verified the `changelog` branch, remove `CHANGELOG.md` from the default branch through a normal PR. 
+After you've verified the changelog branch, remove `CHANGELOG.md` from the default branch through a normal PR. 
 
-### 3. Add branch protections to the `changelog` branch
+### 3. Add branch protections to the changelog branch
 
-Use a repository ruleset targeting only `changelog` branch:
+Use a repository ruleset targeting only changelog branch:
 
-- Go to Settings → Rules → Rulesets → New branch ruleset and set the target branch to `changelog`.
+- Go to Settings → Rules → Rulesets → New branch ruleset and set the target branch.
 - In Branch Lifecycle, check "Restirct deletions" and "Block force pushes".
 
 **Notes**
