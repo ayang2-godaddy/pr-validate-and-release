@@ -55,49 +55,54 @@ runs:
             BUMP_AT: bumpAt, SHA: sha,
           } = process.env;
 
-          const latestVersionTag = git('tag', '--sort=-v:refname').split('\n').find(tag => /^v\d+\.\d+\.\d+$/.test(tag));
-          if (!latestVersionTag) {
+          // Validate bumpAt
+          const validBumpValues = ['major', 'minor', 'patch', 'none'];
+          if (!validBumpValues.includes(bumpAt)) {
+            core.setFailed(`Unsupported version bump: ${bumpAt}`);
+            return;
+          }
+
+          // Fetch latest version/tag
+          const latestTag = git('tag', '--sort=-v:refname').split('\n').find(tag => /^v\d+\.\d+\.\d+$/.test(tag));
+          if (!latestTag) {
             core.setFailed('No version tags found in the repository. Please create an initial version tag (e.g., v1.0.0) before using this action.');
             return;
           }
 
-          const latestVersion = latestVersionTag.slice(1); // Remove the 'v' prefix
-          let [major, minor, patch] = latestVersion.split('.').map(Number);
-          console.log(`Latest version: ${latestVersion}`);
-
           // Is the latest tag already on the input SHA?
-          const tagCommit = git('rev-parse', `${latestVersionTag}^{commit}`);
+          const tagCommit = git('rev-parse', `${latestTag}^{commit}`);
           const shaCommit = git('rev-parse', `${sha}^{commit}`);
           const tagOnSha = tagCommit === shaCommit;
 
-          if (tagOnSha) {
-            console.log(`No updates since the latest version: ${latestVersion}. Skip tagging.`);
-          } else if (!bumpAt) {
-            console.log('No bump level specified. Skip tagging.');
-          } else {
-            console.log(`Bumping version at: ${bumpAt}`);
-            switch (bumpAt) {
-              case 'major':
-                major += 1;
-                minor = 0;
-                patch = 0;
-                break;
-              case 'minor':
-                minor += 1;
-                patch = 0;
-                break;
-              case 'patch':
-                patch += 1;
-                break;
-              case 'none':
-                // This can only be a none-PR build, since PR validation won't allow `none` bumpAt.
-                console.log(`None bumping for none-PR build.`);
-                break;
-              default:
-                core.setFailed(`Unsupported version bump: ${bumpAt}`);
-                return;
-            }
+          // Reject bumping version on the same SHA
+          if (tagOnSha && bumpAt !== 'none') {
+            core.setFailed(`No updates since the latest version: ${latestTag}. Cannot bump version at ${bumpAt}.`);
+            return;
           }
+
+          // Start bumping version
+          const latestVersion = latestTag.slice(1); // Remove the 'v' prefix
+          let [major, minor, patch] = latestVersion.split('.').map(Number);
+          console.log(`Latest version: ${latestVersion}`);
+
+          console.log(`Bumping version at: ${bumpAt}`);
+          switch (bumpAt) {
+            case 'major':
+              major += 1;
+              minor = 0;
+              patch = 0;
+              break;
+            case 'minor':
+              minor += 1;
+              patch = 0;
+              break;
+            case 'patch':
+              patch += 1;
+              break;
+            case 'none':
+              break;
+          }
+
           const newVersion = `${major}.${minor}.${patch}`;
           console.log(`Calculated new version: ${newVersion}`);
           core.setOutput('latest-version', latestVersion);

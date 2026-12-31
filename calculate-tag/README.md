@@ -25,10 +25,7 @@ The action will look for the latest semantic-version tag and then apply the `bum
 - After fetch, the latest `vMAJOR.MINOR.PATCH` tag is searched for and used as `latest-tag`.
 - If no semantic-version tag exists, the action fails.
 - If the `latest-tag` is applied to the same commit as the `sha` commit, then there are no changes, we will skip bumping version. 
-- Supported `bump-at` values are `major`, `minor`, `patch`, and `none`.
-  - For pull requests, use `major`, `minor`, or `patch`; `pr-validate` rejects `none`.
-  - For non-PR builds, `none` leaves the latest version unchanged and creates or moves no tags.
-  - Any unsupported value fails the action.
+- Supported `bump-at` values are `major`, `minor`, `patch`, and `none`. Any unsupported value fails the action.
 
 
 Version bump behavior:
